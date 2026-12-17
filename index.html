@@ -3,45 +3,79 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Workout Tracker</title>
+  <title>AI Workout Tracker Pro</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
   <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #151a24;
+      --border: #273042;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --err: #ef4444;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: #0d1117;
-      color: #e6edf3;
-      font-family: system-ui, sans-serif;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
+      gap: 10px;
     }
-    .hud {
-      width: 100%;
-      max-width: 480px;
-      padding: 12px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      box-sizing: border-box;
-    }
-    .card {
-      background: #161b22;
-      border: 1px solid #30363d;
-      padding: 10px;
-      text-align: center;
+    .wrap { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 10px; }
+
+    /* Parallelogram Card Style */
+    .skew-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
       transform: skewX(-10deg);
     }
-    .card > div { transform: skewX(10deg); }
-    .val { font-size: 22px; font-weight: 700; color: #58a6ff; }
-    .label { font-size: 11px; color: #8b949e; text-transform: uppercase; }
+    .skew-inner { transform: skewX(10deg); }
+
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .stat { text-align: center; padding: 8px 4px; }
+    .val { font-size: 20px; font-weight: 800; color: var(--accent); line-height: 1.1; }
+    .label { font-size: 10px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+    .exercise-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .ex-btn {
+      flex: 0 0 auto;
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transform: skewX(-10deg);
+    }
+    .ex-btn span { display: inline-block; transform: skewX(10deg); }
+    .ex-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
     .stage {
       position: relative;
       width: 100%;
-      max-width: 480px;
       aspect-ratio: 3 / 4;
       background: #000;
+      border: 1px solid var(--border);
       overflow: hidden;
     }
     video, canvas {
@@ -51,57 +85,221 @@
       height: 100%;
       object-fit: cover;
     }
-    .controls {
-      display: flex;
-      gap: 10px;
-      padding: 14px;
-    }
-    button {
-      background: #238636;
-      color: #fff;
-      border: none;
-      padding: 10px 18px;
+    #statusBar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(11, 14, 20, 0.8);
+      padding: 8px 12px;
+      font-size: 13px;
       font-weight: 600;
+      text-align: center;
+      color: var(--ok);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    button.btn {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 6px;
+      font-size: 12px;
+      font-weight: 700;
       cursor: pointer;
       transform: skewX(-10deg);
     }
-    button span { display: inline-block; transform: skewX(10deg); }
-    button.secondary { background: #30363d; }
-    #status { margin-bottom: 16px; font-size: 14px; color: #3fb950; }
+    button.btn span { display: inline-block; transform: skewX(10deg); }
+    button.primary { background: var(--ok); color: #052e16; border-color: var(--ok); }
+    button.danger { background: #450a0a; color: #fca5a5; border-color: #7f1d1d; }
+
+    .panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .timer-btns { display: flex; gap: 4px; margin-top: 6px; }
+    .timer-btns button {
+      flex: 1;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 4px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .log-list { margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.5; }
   </style>
 </head>
 <body>
+  <div class="wrap">
+    <!-- HUD -->
+    <div class="hud">
+      <div class="skew-box stat"><div class="skew-inner"><div class="val" id="reps">0</div><div class="label">Reps</div></div></div>
+      <div class="skew-box stat"><div class="skew-inner"><div class="val" id="angle">--</div><div class="label">Góc</div></div></div>
+      <div class="skew-box stat"><div class="skew-inner"><div class="val" id="timer">00</div><div class="label">Nghỉ (s)</div></div></div>
+      <div class="skew-box stat"><div class="skew-inner"><div class="val" id="streak">0</div><div class="label">Streak</div></div></div>
+    </div>
 
-  <div class="hud">
-    <div class="card"><div><div class="val" id="reps">0</div><div class="label">Reps</div></div></div>
-    <div class="card"><div><div class="val" id="angle">--</div><div class="label">Góc (°)</div></div></div>
-    <div class="card"><div><div class="val" id="streak">0</div><div class="label">Streak ngày</div></div></div>
-  </div>
+    <!-- Exercise Selector -->
+    <div class="exercise-row" id="exRow"></div>
 
-  <div class="stage">
-    <video id="video" playsinline></video>
-    <canvas id="canvas"></canvas>
-  </div>
+    <!-- Camera + Stick Figure Stage -->
+    <div class="stage">
+      <video id="video" playsinline></video>
+      <canvas id="canvas"></canvas>
+      <div id="statusBar">Chọn bài tập rồi bấm Bật Cam</div>
+    </div>
 
-  <div class="controls">
-    <button onclick="startCamera()"><span>Bật Camera</span></button>
-    <button class="secondary" onclick="markTodayDone()"><span>Hoàn thành hôm nay</span></button>
-    <button class="secondary" onclick="resetReps()"><span>Reset Reps</span></button>
+    <!-- Main Controls -->
+    <div class="controls">
+      <button class="btn primary" onclick="startCamera()"><span>Bật Cam</span></button>
+      <button class="btn" onclick="switchCamera()"><span>Đổi Cam</span></button>
+      <button class="btn" onclick="toggleSound()"><span id="soundLbl">Âm: Bật</span></button>
+      <button class="btn" onclick="saveSet()"><span>Lưu Hiệp</span></button>
+      <button class="btn" onclick="markTodayDone()"><span>Điểm Danh</span></button>
+      <button class="btn danger" onclick="resetReps()"><span>Reset Rep</span></button>
+    </div>
+
+    <!-- Rest Timer & Today Log -->
+    <div class="panel">
+      <div class="skew-box">
+        <div class="skew-inner">
+          <div class="label">Hẹn giờ nghỉ</div>
+          <div class="timer-btns">
+            <button onclick="startRest(30)">30s</button>
+            <button onclick="startRest(60)">60s</button>
+            <button onclick="startRest(90)">90s</button>
+          </div>
+        </div>
+      </div>
+      <div class="skew-box">
+        <div class="skew-inner">
+          <div class="label">Hôm nay đã tập</div>
+          <div class="log-list" id="todayLog">Chưa có dữ liệu</div>
+        </div>
+      </div>
+    </div>
   </div>
-  <div id="status">Sẵn sàng</div>
 
   <script>
+    // 1. CẤU HÌNH 5 BÀI TẬP
+    const EXERCISES = {
+      incline: {
+        name: 'Chống đẩy nghiêng',
+        points: [12, 14, 16], // Vai - Khuỷu - Cổ tay
+        upAngle: 155,
+        downAngle: 95,
+        warnRange: [95, 130],
+        hintDown: 'Hạ ngực sâu thêm chút!',
+        mode: 'min'
+      },
+      squat: {
+        name: 'Squat',
+        points: [24, 26, 28], // Hông - Gối - Cổ chân
+        upAngle: 160,
+        downAngle: 95,
+        warnRange: [95, 135],
+        hintDown: 'Ngồi sâu xuống thêm!',
+        mode: 'min'
+      },
+      curl: {
+        name: 'Gập tay tạ',
+        points: [12, 14, 16],
+        upAngle: 150,
+        downAngle: 45,
+        warnRange: [50, 95],
+        hintDown: 'Gập sát tay thêm!',
+        mode: 'min'
+      },
+      lateral: {
+        name: 'Vai ngang',
+        points: [24, 12, 14], // Hông - Vai - Khuỷu
+        upAngle: 25,
+        downAngle: 80,
+        warnRange: [40, 75],
+        hintDown: 'Nâng ngang tầm vai!',
+        mode: 'max'
+      },
+      jack: {
+        name: 'Jumping Jack',
+        points: [24, 12, 16], // Hông - Vai - Cổ tay
+        upAngle: 35,
+        downAngle: 135,
+        warnRange: [60, 120],
+        hintDown: 'Vung tay cao qua đầu!',
+        mode: 'max'
+      }
+    };
+
+    let currentEx = 'incline';
+    let reps = 0;
+    let stage = 'ready';
+    let facingMode = 'user';
+    let soundOn = true;
+    let camera = null;
+    let restInterval = null;
+
     const videoEl = document.getElementById('video');
     const canvasEl = document.getElementById('canvas');
     const ctx = canvasEl.getContext('2d');
     const repsEl = document.getElementById('reps');
     const angleEl = document.getElementById('angle');
+    const timerEl = document.getElementById('timer');
     const streakEl = document.getElementById('streak');
-    const statusEl = document.getElementById('status');
+    const statusBar = document.getElementById('statusBar');
+    const todayLogEl = document.getElementById('todayLog');
+    const exRow = document.getElementById('exRow');
 
-    let reps = 0;
-    let stage = 'up';
-    let camera = null;
+    // Render nút chọn bài tập
+    function renderExercises() {
+      exRow.innerHTML = '';
+      Object.entries(EXERCISES).forEach(([key, ex]) => {
+        const b = document.createElement('button');
+        b.className = 'ex-btn' + (key === currentEx ? ' active' : '');
+        b.innerHTML = `<span>${ex.name}</span>`;
+        b.onclick = () => {
+          currentEx = key;
+          stage = 'ready';
+          reps = 0;
+          repsEl.textContent = '0';
+          setStatus(`Bài: ${ex.name}`, '#3b82f6');
+          renderExercises();
+        };
+        exRow.appendChild(b);
+      });
+    }
+
+    function setStatus(text, color) {
+      statusBar.textContent = text;
+      statusBar.style.color = color;
+    }
+
+    // Âm thanh Bíp bằng Web Audio API
+    function beep(freq = 880, dur = 0.12) {
+      if (!soundOn) return;
+      try {
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start();
+        gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+        osc.stop(ac.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      document.getElementById('soundLbl').textContent = soundOn ? 'Âm: Bật' : 'Âm: Tắt';
+    }
 
     function calcAngle(a, b, c) {
       const rad = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
@@ -119,31 +317,45 @@
 
       if (results.poseLandmarks) {
         const lm = results.poseLandmarks;
-        const shoulder = lm[12];
-        const elbow = lm[14];
-        const wrist = lm[16];
-        const angle = calcAngle(shoulder, elbow, wrist);
+        const ex = EXERCISES[currentEx];
+        const [p1, p2, p3] = ex.points;
+        const angle = calcAngle(lm[p1], lm[p2], lm[p3]);
         angleEl.textContent = angle;
 
-        let lineColor = '#3fb950';
-        if (angle > 160) {
-          stage = 'up';
-          statusEl.textContent = 'Tư thế chuẩn - Duỗi thẳng';
-          statusEl.style.color = '#3fb950';
-        } else if (angle < 90 && stage === 'up') {
-          stage = 'down';
-          reps++;
-          repsEl.textContent = reps;
-          statusEl.textContent = '+1 Rep! Đạt độ sâu';
-          statusEl.style.color = '#58a6ff';
-        } else if (angle >= 90 && angle <= 130 && stage === 'up') {
-          lineColor = '#f85149';
-          statusEl.textContent = 'Hạ thấp thêm chút nữa!';
-          statusEl.style.color = '#f85149';
+        let lineColor = '#22c55e';
+
+        if (ex.mode === 'min') {
+          if (angle > ex.upAngle) {
+            stage = 'ready';
+            setStatus('Tư thế chuẩn - Sẵn sàng', '#22c55e');
+          } else if (angle < ex.downAngle && stage === 'ready') {
+            stage = 'done';
+            reps++;
+            repsEl.textContent = reps;
+            beep(920, 0.1);
+            setStatus(`+1 Rep (${ex.name})`, '#3b82f6');
+          } else if (angle >= ex.warnRange[0] && angle <= ex.warnRange[1] && stage === 'ready') {
+            lineColor = '#ef4444';
+            setStatus(ex.hintDown, '#ef4444');
+          }
+        } else {
+          if (angle < ex.upAngle) {
+            stage = 'ready';
+            setStatus('Tư thế chuẩn - Sẵn sàng', '#22c55e');
+          } else if (angle > ex.downAngle && stage === 'ready') {
+            stage = 'done';
+            reps++;
+            repsEl.textContent = reps;
+            beep(920, 0.1);
+            setStatus(`+1 Rep (${ex.name})`, '#3b82f6');
+          } else if (angle >= ex.warnRange[0] && angle <= ex.warnRange[1] && stage === 'ready') {
+            lineColor = '#ef4444';
+            setStatus(ex.hintDown, '#ef4444');
+          }
         }
 
         drawConnectors(ctx, lm, POSE_CONNECTIONS, { color: lineColor, lineWidth: 4 });
-        drawLandmarks(ctx, lm, { color: '#ffffff', lineWidth: 2, radius: 4 });
+        drawLandmarks(ctx, lm, { color: '#ffffff', lineWidth: 1, radius: 3 });
       }
       ctx.restore();
     }
@@ -160,23 +372,76 @@
     pose.onResults(onResults);
 
     function startCamera() {
-      if (camera) return;
+      if (camera) camera.stop();
       camera = new Camera(videoEl, {
-        onFrame: async () => {
-          await pose.send({ image: videoEl });
-        },
-        facingMode: 'user',
+        onFrame: async () => { await pose.send({ image: videoEl }); },
+        facingMode: facingMode,
         width: 480,
         height: 640
       });
       camera.start();
     }
 
-    function resetReps() {
-      reps = 0;
-      repsEl.textContent = reps;
+    function switchCamera() {
+      facingMode = facingMode === 'user' ? 'environment' : 'user';
+      if (camera) startCamera();
     }
 
+    function resetReps() {
+      reps = 0;
+      stage = 'ready';
+      repsEl.textContent = '0';
+    }
+
+    // Hẹn giờ nghỉ
+    function startRest(sec) {
+      clearInterval(restInterval);
+      let left = sec;
+      timerEl.textContent = left;
+      setStatus(`Đang nghỉ: ${left}s`, '#94a3b8');
+      restInterval = setInterval(() => {
+        left--;
+        timerEl.textContent = left;
+        if (left <= 0) {
+          clearInterval(restInterval);
+          beep(600, 0.25);
+          setStatus('Hết giờ nghỉ! Vào hiệp mới', '#22c55e');
+        }
+      }, 1000);
+    }
+
+    // Lưu lịch sử rep trong ngày
+    function getTodayKey() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function loadLog() {
+      const all = JSON.parse(localStorage.getItem('workoutLog') || '{}');
+      const today = all[getTodayKey()] || {};
+      const entries = Object.entries(today);
+      if (entries.length === 0) {
+        todayLogEl.textContent = 'Chưa có dữ liệu';
+        return;
+      }
+      todayLogEl.innerHTML = entries.map(([k, v]) => `${EXERCISES[k]?.name || k}: <b>${v}</b> rep`).join('<br>');
+    }
+
+    function saveSet() {
+      if (reps <= 0) {
+        setStatus('Chưa có rep nào để lưu!', '#ef4444');
+        return;
+      }
+      const all = JSON.parse(localStorage.getItem('workoutLog') || '{}');
+      const key = getTodayKey();
+      if (!all[key]) all[key] = {};
+      all[key][currentEx] = (all[key][currentEx] || 0) + reps;
+      localStorage.setItem('workoutLog', JSON.stringify(all));
+      setStatus(`Đã lưu +${reps} rep ${EXERCISES[currentEx].name}`, '#22c55e');
+      resetReps();
+      loadLog();
+    }
+
+    // Streak ngày
     function loadStreak() {
       const data = JSON.parse(localStorage.getItem('workoutStreak') || '{"count":0,"lastDate":""}');
       streakEl.textContent = data.count;
@@ -184,10 +449,10 @@
     }
 
     function markTodayDone() {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getTodayKey();
       const data = loadStreak();
       if (data.lastDate === today) {
-        statusEl.textContent = 'Hôm nay bạn đã điểm danh rồi!';
+        setStatus('Hôm nay đã điểm danh rồi!', '#3b82f6');
         return;
       }
       const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
@@ -195,10 +460,13 @@
       data.lastDate = today;
       localStorage.setItem('workoutStreak', JSON.stringify(data));
       streakEl.textContent = data.count;
-      statusEl.textContent = `Đã lưu! Chuỗi hiện tại: ${data.count} ngày`;
+      beep(1040, 0.15);
+      setStatus(`Điểm danh! Streak: ${data.count} ngày`, '#22c55e');
     }
 
+    renderExercises();
     loadStreak();
+    loadLog();
   </script>
 </body>
 </html>
